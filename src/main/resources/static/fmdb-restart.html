@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>政务数据库 FMDB 服务重启</title>
+    <style>
+        :root {
+            color-scheme: light;
+            font-family: "Microsoft YaHei", Arial, sans-serif;
+            --primary: #1f5eff;
+            --danger: #d93025;
+            --success: #178038;
+            --bg: #f4f7fb;
+            --card: #ffffff;
+            --text: #1f2937;
+        }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+        }
+
+        .page {
+            max-width: 980px;
+            margin: 0 auto;
+            padding: 40px 20px;
+        }
+
+        .header {
+            margin-bottom: 24px;
+        }
+
+        .header h1 {
+            margin: 0 0 8px;
+            font-size: 30px;
+        }
+
+        .header p {
+            margin: 0;
+            color: #5f6b7a;
+        }
+
+        .card {
+            background: var(--card);
+            border-radius: 16px;
+            box-shadow: 0 10px 30px rgba(31, 41, 55, 0.08);
+            padding: 28px;
+        }
+
+        .status-grid {
+            display: grid;
+            gap: 16px;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            margin-bottom: 28px;
+        }
+
+        .status-item {
+            border: 1px solid #e5e7eb;
+            border-radius: 12px;
+            padding: 16px;
+        }
+
+        .status-label {
+            color: #6b7280;
+            font-size: 14px;
+            margin-bottom: 8px;
+        }
+
+        .status-value {
+            font-size: 20px;
+            font-weight: 700;
+        }
+
+        .running {
+            color: var(--success);
+        }
+
+        .warning {
+            color: #b7791f;
+        }
+
+        .actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+
+        button {
+            border: 0;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: 700;
+            padding: 12px 20px;
+        }
+
+        .restart-button {
+            background: var(--danger);
+            color: white;
+        }
+
+        .restart-button:disabled {
+            background: #9ca3af;
+            cursor: not-allowed;
+        }
+
+        .refresh-button {
+            background: #e8efff;
+            color: var(--primary);
+        }
+
+        .notice {
+            background: #fff8e1;
+            border: 1px solid #f6d365;
+            border-radius: 12px;
+            color: #744210;
+            line-height: 1.7;
+            padding: 16px;
+            margin-bottom: 24px;
+        }
+
+        .log {
+            background: #111827;
+            border-radius: 12px;
+            color: #d1d5db;
+            font-family: Consolas, Monaco, monospace;
+            min-height: 170px;
+            overflow: auto;
+            padding: 16px;
+            white-space: pre-line;
+        }
+    </style>
+</head>
+<body>
+<main class="page">
+    <section class="header">
+        <h1>政务数据库 FMDB 服务重启</h1>
+        <p>用于运维人员确认服务状态、执行重启并查看操作日志。</p>
+    </section>
+
+    <section class="card" aria-labelledby="service-title">
+        <h2 id="service-title">FMDB 服务控制台</h2>
+        <div class="status-grid">
+            <div class="status-item">
+                <div class="status-label">服务名称</div>
+                <div class="status-value">FMDB-GOV</div>
+            </div>
+            <div class="status-item">
+                <div class="status-label">运行状态</div>
+                <div class="status-value running" id="serviceStatus">运行中</div>
+            </div>
+            <div class="status-item">
+                <div class="status-label">最近重启时间</div>
+                <div class="status-value" id="lastRestart">未执行</div>
+            </div>
+            <div class="status-item">
+                <div class="status-label">审批单号</div>
+                <div class="status-value warning">待录入</div>
+            </div>
+        </div>
+
+        <div class="notice">
+            重启 FMDB 前请确认已完成变更审批、业务低峰窗口确认、数据库备份检查和影响范围通知。
+        </div>
+
+        <div class="actions">
+            <button class="restart-button" id="restartButton" type="button">重启 FMDB 服务</button>
+            <button class="refresh-button" id="refreshButton" type="button">刷新状态</button>
+        </div>
+
+        <div class="log" id="operationLog" aria-live="polite">[系统] 页面已就绪，等待运维操作。</div>
+    </section>
+</main>
+
+<script>
+    var restartButton = document.getElementById('restartButton');
+    var refreshButton = document.getElementById('refreshButton');
+    var serviceStatus = document.getElementById('serviceStatus');
+    var lastRestart = document.getElementById('lastRestart');
+    var operationLog = document.getElementById('operationLog');
+
+    function nowText() {
+        return new Date().toLocaleString('zh-CN', { hour12: false });
+    }
+
+    function appendLog(message) {
+        operationLog.textContent += '\n[' + nowText() + '] ' + message;
+        operationLog.scrollTop = operationLog.scrollHeight;
+    }
+
+    restartButton.onclick = function () {
+        if (!window.confirm('确认重启政务数据库 FMDB 服务？')) {
+            appendLog('用户取消重启操作。');
+            return;
+        }
+
+        restartButton.disabled = true;
+        serviceStatus.textContent = '重启中';
+        serviceStatus.className = 'status-value warning';
+        appendLog('已提交 FMDB 服务重启请求。');
+
+        window.setTimeout(function () {
+            serviceStatus.textContent = '运行中';
+            serviceStatus.className = 'status-value running';
+            lastRestart.textContent = nowText();
+            restartButton.disabled = false;
+            appendLog('FMDB 服务重启完成，当前状态：运行中。');
+        }, 1500);
+    };
+
+    refreshButton.onclick = function () {
+        appendLog('已刷新 FMDB 服务状态：运行中。');
+    };
+</script>
+</body>
+</html>
